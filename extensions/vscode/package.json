@@ -1,0 +1,38 @@
+{
+  "name": "wattclaw",
+  "displayName": "WattClaw",
+  "description": "Local-first AI coding efficiency OS — token, cost, and energy savings dashboard inside VS Code.",
+  "version": "0.3.0",
+  "publisher": "wattclaw",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other", "AI", "Visualization"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onCommand:wattclaw.bench", "onCommand:wattclaw.report", "onCommand:wattclaw.scan"],
+  "contributes": {
+    "commands": [
+      { "command": "wattclaw.scan",   "title": "WattClaw: Scan repo" },
+      { "command": "wattclaw.bench",  "title": "WattClaw: Benchmark task" },
+      { "command": "wattclaw.report", "title": "WattClaw: Open Power Bill" }
+    ],
+    "configuration": {
+      "title": "WattClaw",
+      "properties": {
+        "wattclaw.binary": {
+          "type": "string",
+          "default": "wattclaw",
+          "description": "Path to the wattclaw CLI."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

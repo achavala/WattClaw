@@ -1,0 +1,162 @@
+CREATE TABLE IF NOT EXISTS repo (
+  id INTEGER PRIMARY KEY,
+  root TEXT NOT NULL UNIQUE,
+  scanned_at TEXT NOT NULL,
+  summary_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  language TEXT,
+  size_bytes INTEGER,
+  loc INTEGER,
+  is_test INTEGER DEFAULT 0,
+  is_entrypoint INTEGER DEFAULT 0,
+  is_sensitive INTEGER DEFAULT 0,
+  sha1 TEXT,
+  UNIQUE(repo_id, path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_files_repo ON files(repo_id);
+CREATE INDEX IF NOT EXISTS idx_files_lang ON files(language);
+
+CREATE TABLE IF NOT EXISTS dependencies (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo(id) ON DELETE CASCADE,
+  src_file TEXT NOT NULL,
+  dst_file TEXT NOT NULL,
+  kind TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_deps_src ON dependencies(repo_id, src_file);
+CREATE INDEX IF NOT EXISTS idx_deps_dst ON dependencies(repo_id, dst_file);
+
+CREATE TABLE IF NOT EXISTS test_commands (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo(id) ON DELETE CASCADE,
+  framework TEXT,
+  command TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ledger (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  ts TEXT NOT NULL,
+  task TEXT,
+  provider TEXT,
+  model TEXT,
+  prompt_tokens INTEGER DEFAULT 0,
+  completion_tokens INTEGER DEFAULT 0,
+  cost_usd REAL DEFAULT 0,
+  baseline_tokens INTEGER DEFAULT 0,
+  baseline_cost_usd REAL DEFAULT 0,
+  files_used INTEGER DEFAULT 0,
+  files_total INTEGER DEFAULT 0,
+  tests_passed INTEGER,
+  tests_total INTEGER,
+  success INTEGER DEFAULT 0,
+  notes TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_repo ON ledger(repo_id, ts);
+
+-- ---- Evidence-grade KPI tables (separate from the simple ledger above) ----
+
+CREATE TABLE IF NOT EXISTS events (
+  event_id TEXT PRIMARY KEY,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  commit_sha TEXT,
+  task TEXT,
+  task_hash TEXT,
+  arm TEXT,                       -- 'baseline' | 'wattclaw'
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  status TEXT                     -- 'running' | 'success' | 'failed' | 'aborted'
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_repo ON events(repo_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_events_arm ON events(arm);
+
+CREATE TABLE IF NOT EXISTS model_calls (
+  call_id INTEGER PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(event_id) ON DELETE CASCADE,
+  ts TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  is_local INTEGER DEFAULT 0,
+  tier TEXT,                      -- 'local' | 'cheap' | 'mid' | 'frontier'
+  input_tokens INTEGER DEFAULT 0,
+  cached_input_tokens INTEGER DEFAULT 0,
+  output_tokens INTEGER DEFAULT 0,
+  tool_calls INTEGER DEFAULT 0,
+  latency_ms INTEGER DEFAULT 0,
+  cost_usd REAL DEFAULT 0,
+  retry_index INTEGER DEFAULT 0,
+  success INTEGER DEFAULT 0,
+  prompt_hash TEXT,
+  response_hash TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_calls_event ON model_calls(event_id);
+
+CREATE TABLE IF NOT EXISTS context_packets (
+  event_id TEXT PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  repo_total_files INTEGER DEFAULT 0,
+  repo_estimated_tokens INTEGER DEFAULT 0,
+  files_selected INTEGER DEFAULT 0,
+  files_sent_to_cloud INTEGER DEFAULT 0,
+  selected_context_tokens INTEGER DEFAULT 0,
+  sensitive_files_blocked INTEGER DEFAULT 0,
+  secrets_redacted INTEGER DEFAULT 0,
+  cloud_exposure_pct REAL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS test_runs (
+  id INTEGER PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(event_id) ON DELETE CASCADE,
+  command TEXT NOT NULL,
+  passed INTEGER DEFAULT 0,
+  failed INTEGER DEFAULT 0,
+  duration_ms INTEGER DEFAULT 0,
+  log_hash TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_test_event ON test_runs(event_id);
+
+CREATE TABLE IF NOT EXISTS energy_estimates (
+  event_id TEXT PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  baseline_kwh_low REAL DEFAULT 0,
+  baseline_kwh_mid REAL DEFAULT 0,
+  baseline_kwh_high REAL DEFAULT 0,
+  actual_kwh_low REAL DEFAULT 0,
+  actual_kwh_mid REAL DEFAULT 0,
+  actual_kwh_high REAL DEFAULT 0,
+  pue_assumption REAL,
+  joules_per_input_token REAL,
+  joules_per_output_token REAL,
+  confidence TEXT,
+  assumptions_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS quality_records (
+  event_id TEXT PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  first_pass_tests_passed INTEGER,
+  final_tests_passed INTEGER,
+  human_accepted INTEGER,
+  rework_required INTEGER,
+  rollback_required INTEGER,
+  defect_escaped INTEGER,
+  files_changed INTEGER,
+  blast_radius REAL
+);
+
+CREATE TABLE IF NOT EXISTS evidence_packets (
+  event_id TEXT PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  packet_hash TEXT NOT NULL,
+  packet_json TEXT NOT NULL,
+  pricing_version TEXT,
+  energy_version TEXT,
+  generated_at TEXT NOT NULL
+);

@@ -1,0 +1,14 @@
+.vscode/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.wattclaw/
+.pytest_cache/
+.coverage
+dist/
+build/
+*.egg-info/
+.DS_Store
