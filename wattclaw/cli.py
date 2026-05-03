@@ -919,6 +919,34 @@ def metrics_server_cmd(
         serve_metrics(store, repo_id, label, port=port)
 
 
+@app.command("web-api")
+def web_api_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8090, "--port"),
+    devs: int = typer.Option(100, "--devs"),
+    tasks_per_day: int = typer.Option(8, "--tasks-per-day"),
+    workdays: int = typer.Option(22, "--workdays"),
+) -> None:
+    """Start the FastAPI backend the Next.js GUI talks to (`web/` app)."""
+    try:
+        from .web_api import create_app
+    except RuntimeError as e:
+        console.print(f"[red]{e}[/red]"); raise typer.Exit(2)
+    from .proof_pack import SavingsAssumptions
+    import uvicorn
+    root = _resolve_repo(repo_path)
+    api = create_app(root, SavingsAssumptions(
+        tasks_per_dev_per_day=tasks_per_day,
+        developers=devs,
+        workdays_per_month=workdays,
+    ))
+    console.print(f"[green]WattClaw web API[/green] on http://{host}:{port}  "
+                  f"(repo: {root})")
+    console.print(f"[dim]Next.js dev server: cd web && npm run dev[/dim]")
+    uvicorn.run(api, host=host, port=port, log_level="warning")
+
+
 @app.command("serve")
 def serve_cmd(
     repos: list[str] = typer.Option([], "--repo", "-r",
