@@ -34,9 +34,15 @@ class ModelCall:
     is_local: bool = False
     tier: str = "unknown"
     ts: str = field(default_factory=_now_iso)
+    # When set (e.g. by the billing importer), this overrides the
+    # registry-computed cost. Used when the source-of-truth is the
+    # provider's own invoice rather than our pricing table.
+    explicit_cost_usd: float | None = None
 
     @property
     def cost_usd(self) -> float:
+        if self.explicit_cost_usd is not None:
+            return self.explicit_cost_usd
         key = self._registry_key()
         if key is None:
             return 0.0

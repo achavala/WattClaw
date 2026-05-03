@@ -214,6 +214,9 @@ def import_file(store: IndexStore, repo_id: int, path: str | Path) -> ImportResu
             is_local=bool(info and info.is_local),
             success=True,
             ts=r.ts,
+            # Honor source-of-truth cost from the billing CSV when present;
+            # otherwise let the property compute from registry pricing.
+            explicit_cost_usd=r.cost_usd,
         ))
         cost_total += cost
         key = info_key or r.model

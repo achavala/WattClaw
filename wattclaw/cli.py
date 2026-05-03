@@ -490,6 +490,110 @@ def import_billing(
         console.print(bm)
 
 
+@app.command("audit")
+def audit_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    out: str = typer.Option("./ai-coding-audit", "--out", "-o"),
+    label: str = typer.Option("", "--label", "-L"),
+    period: str = typer.Option("current", "--period"),
+    devs: int = typer.Option(100, "--devs"),
+    tasks_per_day: int = typer.Option(8, "--tasks-per-day"),
+    workdays: int = typer.Option(22, "--workdays"),
+) -> None:
+    """Generate the AI Coding Bill Audit (the lead-magnet PDF + Markdown report)."""
+    from .finops.audit_report import write_audit
+    from .proof_pack import SavingsAssumptions
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red] Run `wattclaw scan` first.")
+            raise typer.Exit(1)
+        result = write_audit(
+            store, repo_id, out,
+            repo_label=label or root.name,
+            period_label=period,
+            assumptions=SavingsAssumptions(
+                tasks_per_dev_per_day=tasks_per_day,
+                developers=devs,
+                workdays_per_month=workdays,
+            ),
+        )
+    f = result["findings"]
+    console.print(f"[green]Markdown:[/green] {result['markdown_path']}")
+    if result["pdf_path"]:
+        console.print(f"[green]PDF:[/green]      {result['pdf_path']}")
+    table = Table(title="Audit headline")
+    table.add_column("Field"); table.add_column("Value", justify="right")
+    table.add_row("Total spend", f"${f['total_spend_usd']:.2f}")
+    table.add_row("Avoidable spend", f"${f['avoidable_spend_usd']:.2f}")
+    table.add_row("Recommended monthly", f"${f['recommended_monthly_usd']:.2f}")
+    table.add_row("Confidence", f["confidence"])
+    table.add_row("Quality risk if acted on", f["quality_risk"])
+    table.add_row("Annual savings (extrapolated)",
+                  f"${f['monthly_extrapolation']['annual_savings_usd']:,.2f}")
+    console.print(table)
+
+
+@app.command("quality")
+def quality_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Run all detected quality gates (tests/lint/types/security) and report."""
+    from .finops.quality_guardian import run_quality_gates
+    root = _resolve_repo(repo_path)
+    report = run_quality_gates(root)
+    if json_output:
+        console.print_json(json.dumps(report.to_dict()))
+        return
+    table = Table(title=f"Quality gates — overall: {report.overall_status}")
+    table.add_column("Gate"); table.add_column("Command")
+    table.add_column("Status"); table.add_column("Duration", justify="right")
+    table.add_column("Summary")
+    for g in report.gates:
+        color = {"pass": "green", "fail": "red", "not_installed": "yellow",
+                 "not_run": "dim"}.get(g.status, "white")
+        table.add_row(g.name, g.command,
+                      f"[{color}]{g.status}[/{color}]",
+                      f"{g.duration_ms} ms" if g.duration_ms else "—",
+                      g.summary or "")
+    console.print(table)
+    if report.overall_status == "fail":
+        raise typer.Exit(1)
+
+
+@app.command("repo-graph")
+def repo_graph_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    no_ownership: bool = typer.Option(False, "--no-ownership",
+        help="Skip git-log ownership scan (faster, but no top-author map)"),
+    out: str = typer.Option("", "--out", help="Write graph as JSON to this path"),
+) -> None:
+    """Build the Layer-2 Repo Context Graph (ownership + tests + risk)."""
+    from .scanner.repo_graph import build_repo_graph
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red] Run `wattclaw scan` first.")
+            raise typer.Exit(1)
+        files = [dict(r) for r in store.all_files(repo_id)]
+    g = build_repo_graph(root, files, with_ownership=not no_ownership)
+
+    table = Table(title="Repo Context Graph")
+    table.add_column("Layer"); table.add_column("Size", justify="right")
+    table.add_row("ownership (files with git history)", str(len(g.ownership)))
+    table.add_row("tests_for (source files with tests)", str(len(g.tests_for)))
+    table.add_row("risk (scored files)", str(len(g.risk)))
+    high_risk = sum(1 for s in g.risk.values() if s >= 8)
+    table.add_row("  high-risk (weight ≥ 8)", str(high_risk))
+    console.print(table)
+    if out:
+        Path(out).write_text(json.dumps(g.to_dict(), indent=2))
+        console.print(f"[green]Wrote[/green] {out}")
+
+
 @app.command("waste")
 def waste(
     repo_path: str = typer.Option(".", "--repo", "-r"),
