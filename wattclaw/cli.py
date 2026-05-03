@@ -474,6 +474,156 @@ def dashboard(
 
 
 @app.command()
+def impact(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Plain-language executive summary: dollars saved, tokens avoided, kWh range, exposure cut.
+
+    Suitable for CFO/CTO conversations — answers "what did WattClaw save us?"
+    in one screen, with proof labels attached to every number.
+    """
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red] Run `wattclaw scan` first.")
+            raise typer.Exit(1)
+
+        events = store.events_for_repo(repo_id)
+        baseline = [e for e in events if e["arm"] == "baseline"]
+        wattclaw = [e for e in events if e["arm"] == "wattclaw"]
+
+        if not baseline or not wattclaw:
+            console.print("[yellow]No A/B events to compare. Run `wattclaw bench '<task>'` first.[/yellow]")
+            raise typer.Exit(1)
+
+        from .telemetry.cost_calculator import cost_for_event, token_totals_for_event
+
+        b_input = b_output = w_input = w_output = 0
+        b_cost = w_cost = b_failed = w_failed = 0.0
+        b_kwh_low = b_kwh_mid = b_kwh_high = 0.0
+        w_kwh_low = w_kwh_mid = w_kwh_high = 0.0
+        b_exposure: list[float] = []
+        w_exposure: list[float] = []
+
+        for e in baseline:
+            t = token_totals_for_event(store, e["event_id"])
+            c = cost_for_event(store, e["event_id"])
+            b_input += t["input_tokens"] + t["cached_input_tokens"]
+            b_output += t["output_tokens"]
+            b_cost += c.total_cost_usd
+            b_failed += c.failed_cost_usd
+            en = store.get_energy_estimate(e["event_id"])
+            if en:
+                b_kwh_low += float(en["actual_kwh_low"])
+                b_kwh_mid += float(en["actual_kwh_mid"])
+                b_kwh_high += float(en["actual_kwh_high"])
+            pkt = store.get_context_packet(e["event_id"])
+            if pkt:
+                b_exposure.append(float(pkt["cloud_exposure_pct"]))
+        for e in wattclaw:
+            t = token_totals_for_event(store, e["event_id"])
+            c = cost_for_event(store, e["event_id"])
+            w_input += t["input_tokens"] + t["cached_input_tokens"]
+            w_output += t["output_tokens"]
+            w_cost += c.total_cost_usd
+            w_failed += c.failed_cost_usd
+            en = store.get_energy_estimate(e["event_id"])
+            if en:
+                w_kwh_low += float(en["actual_kwh_low"])
+                w_kwh_mid += float(en["actual_kwh_mid"])
+                w_kwh_high += float(en["actual_kwh_high"])
+            pkt = store.get_context_packet(e["event_id"])
+            if pkt:
+                w_exposure.append(float(pkt["cloud_exposure_pct"]))
+
+    def _pct(b: float, w: float) -> float:
+        return 100.0 * (1 - w / b) if b > 0 else 0.0
+
+    summary = {
+        "tasks_compared": len(wattclaw),
+        "dollars_saved": round(b_cost - w_cost, 4),
+        "dollars_saved_pct": round(_pct(b_cost, w_cost), 2),
+        "input_tokens_saved": b_input - w_input,
+        "input_tokens_saved_pct": round(_pct(b_input, w_input), 2),
+        "output_tokens_saved": b_output - w_output,
+        "output_tokens_saved_pct": round(_pct(b_output, w_output), 2),
+        "failed_attempt_dollars_avoided": round(b_failed - w_failed, 4),
+        "estimated_kwh_saved_band": {
+            "low":  round(b_kwh_low - w_kwh_low, 6),
+            "mid":  round(b_kwh_mid - w_kwh_mid, 6),
+            "high": round(b_kwh_high - w_kwh_high, 6),
+        },
+        "estimated_kwh_saved_pct_band": {
+            "low":  round(_pct(b_kwh_high, w_kwh_high), 2),  # conservative
+            "high": round(_pct(b_kwh_low,  w_kwh_low),  2),  # optimistic
+        },
+        "avg_exposure_baseline_pct": round(sum(b_exposure)/len(b_exposure), 2) if b_exposure else 0.0,
+        "avg_exposure_wattclaw_pct": round(sum(w_exposure)/len(w_exposure), 2) if w_exposure else 0.0,
+        "proof_labels": {
+            "dollars": "calculated_from_provider_pricing",
+            "tokens": "measured",
+            "kwh": "estimated_with_confidence_band",
+            "exposure": "measured",
+        },
+    }
+
+    if json_output:
+        console.print_json(json.dumps(summary))
+        return
+
+    console.print()
+    console.print("[bold cyan]WattClaw — what we saved[/bold cyan]")
+    console.print(f"[dim]across {summary['tasks_compared']} A/B-compared coding events[/dim]")
+    console.print()
+
+    money_table = Table(show_header=False, box=None)
+    money_table.add_row(
+        "[bold green]${:.2f}[/bold green]".format(summary["dollars_saved"]),
+        f"saved ({summary['dollars_saved_pct']:.1f}% of baseline AI spend)",
+        "[dim](calculated_from_provider_pricing)[/dim]",
+    )
+    money_table.add_row(
+        "[bold green]${:.2f}[/bold green]".format(summary["failed_attempt_dollars_avoided"]),
+        "avoided on failed-attempt retries alone",
+        "[dim](calculated_from_provider_pricing)[/dim]",
+    )
+    money_table.add_row(
+        "[bold cyan]{:,}[/bold cyan]".format(summary["input_tokens_saved"]),
+        f"input tokens not sent to a provider ({summary['input_tokens_saved_pct']:.1f}%)",
+        "[dim](measured)[/dim]",
+    )
+    money_table.add_row(
+        "[bold cyan]{:,}[/bold cyan]".format(summary["output_tokens_saved"]),
+        f"output tokens not generated ({summary['output_tokens_saved_pct']:.1f}%)",
+        "[dim](measured)[/dim]",
+    )
+    band = summary["estimated_kwh_saved_band"]
+    pct_band = summary["estimated_kwh_saved_pct_band"]
+    money_table.add_row(
+        "[bold yellow]{:.4f}–{:.4f} kWh[/bold yellow]".format(band["low"], band["high"]),
+        f"estimated remote-energy reduction ({pct_band['low']:.1f}–{pct_band['high']:.1f}% band)",
+        "[dim](estimated_with_confidence_band)[/dim]",
+    )
+    money_table.add_row(
+        "[bold magenta]{:.2f}% → {:.2f}%[/bold magenta]".format(
+            summary["avg_exposure_baseline_pct"], summary["avg_exposure_wattclaw_pct"],
+        ),
+        "average cloud repo-exposure",
+        "[dim](measured)[/dim]",
+    )
+    console.print(money_table)
+    console.print()
+    console.print(
+        "[dim]Proof model: dollars + tokens + exposure are derived directly from "
+        "API usage and public provider pricing. kWh is estimated using public "
+        "hardware envelopes (NVIDIA H100 350–700W) and PUE 1.10–1.50. "
+        "WattClaw never claims exact provider-side wattage.[/dim]"
+    )
+
+
+@app.command()
 def bill(
     repo_path: str = typer.Option(".", "--repo", "-r"),
     json_output: bool = typer.Option(False, "--json"),
