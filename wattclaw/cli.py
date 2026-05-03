@@ -449,6 +449,38 @@ def evidence(
 
 
 @app.command()
+def gui(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    out: str = typer.Option("./wattclaw-gui", "--out", "-o"),
+    open_browser: bool = typer.Option(True, "--open/--no-open"),
+    devs: int = typer.Option(100, "--devs"),
+    tasks_per_day: int = typer.Option(8, "--tasks-per-day"),
+    workdays: int = typer.Option(22, "--workdays"),
+) -> None:
+    """Generate a server-free static GUI (HTML + linked evidence packets) and open it."""
+    from .static_dashboard import build_static_dashboard
+    from .proof_pack import SavingsAssumptions
+    root = _resolve_repo(repo_path)
+    try:
+        index = build_static_dashboard(
+            root, out,
+            assumptions=SavingsAssumptions(
+                tasks_per_dev_per_day=tasks_per_day,
+                developers=devs,
+                workdays_per_month=workdays,
+            ),
+        )
+    except (FileNotFoundError, RuntimeError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    console.print(f"[green]Wrote[/green] {index}")
+    console.print("Open in your browser — no server required.")
+    if open_browser:
+        import webbrowser
+        webbrowser.open(f"file://{index}")
+
+
+@app.command()
 def dashboard(
     repo_path: str = typer.Option(".", "--repo", "-r"),
     port: int = typer.Option(8501, "--port"),
@@ -457,15 +489,32 @@ def dashboard(
     try:
         import streamlit  # noqa: F401
     except ImportError:
-        console.print("[red]streamlit not installed.[/red] `pip install streamlit` and re-run.")
+        console.print(
+            "[red]streamlit not installed.[/red] "
+            "`pip install 'wattclaw[dashboard]'` or `pip install streamlit` and re-run."
+        )
         raise typer.Exit(2)
-    module = "wattclaw.dashboard"
+    # First-time Streamlit blocks on a terminal email prompt unless disabled.
+    os.environ.setdefault("STREAMLIT_SERVER_SHOW_EMAIL_PROMPT", "false")
+    # `streamlit run` only accepts a script path; running `dashboard.py` directly
+    # breaks package relative imports — use the thin `streamlit_app` shim.
+    script = str(Path(__file__).resolve().parent / "streamlit_app.py")
+    resolved_repo = str(_resolve_repo(repo_path))
+    url = f"http://localhost:{port}"
+    console.print("[bold]WattClaw dashboard[/bold] starting…")
+    console.print(f"Open in your browser: [link={url}]{url}[/link]")
     cmd = [
-        sys.executable, "-m", "streamlit", "run",
-        "--server.port", str(port),
-        "-m", module, "--", "--repo", str(_resolve_repo(repo_path)),
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        "--server.port",
+        str(port),
+        script,
+        "--",
+        "--repo",
+        resolved_repo,
     ]
-    # `streamlit run -m` is supported in recent versions; fall back to file path.
     try:
         os.execvp(cmd[0], cmd)
     except FileNotFoundError as exc:
