@@ -448,6 +448,102 @@ def evidence(
         console.print(rendered)
 
 
+@app.command()
+def init(
+    repo_path: str = typer.Argument(".", help="Repo to initialize"),
+    cursor: bool = typer.Option(True, "--cursor/--no-cursor",
+        help="Generate Cursor .cursorignore + rule files"),
+) -> None:
+    """Initialize a repo with WattClaw + Cursor rules (.cursorignore + .cursor/rules/*)."""
+    from .finops.cursor_rules import write_cursor_rules
+    root = _resolve_repo(repo_path)
+    if cursor:
+        written = write_cursor_rules(root)
+        for p in written:
+            console.print(f"[green]wrote[/green] {p.relative_to(root)}")
+    console.print(f"[bold]Initialized[/bold] {root}")
+
+
+@app.command("import-billing")
+def import_billing(
+    file: str = typer.Argument(..., help="Cursor CSV or Claude Code JSONL"),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Import a Cursor billing CSV or Claude Code session JSONL into the local store."""
+    from .finops.billing_importer import import_file
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        result = import_file(store, repo_id, file)
+
+    table = Table(title=f"Imported {file} ({result.source})")
+    table.add_column("Field"); table.add_column("Value", justify="right")
+    table.add_row("Rows ingested", str(result.rows))
+    table.add_row("Total cost", f"${result.cost_total:.2f}")
+    table.add_row("Event ID", result.event_id or "—")
+    console.print(table)
+    if result.by_model:
+        bm = Table(title="Cost by model")
+        bm.add_column("Model"); bm.add_column("USD", justify="right")
+        for m, c in sorted(result.by_model.items(), key=lambda x: -x[1]):
+            bm.add_row(m, f"${c:.4f}")
+        console.print(bm)
+
+
+@app.command("waste")
+def waste(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Classify waste in all recorded events for this repo."""
+    from .finops.waste_classifier import aggregate_by_type, classify_repo
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red] Run `wattclaw scan` first.")
+            raise typer.Exit(1)
+        events = classify_repo(store, repo_id)
+    summary = aggregate_by_type(events)
+    if json_output:
+        console.print_json(json.dumps({
+            "events": [
+                {"type": e.waste_type.value, "severity": e.severity,
+                 "cost": e.estimated_cost, "savings": e.estimated_savings,
+                 "recommendation": e.recommendation, "event_id": e.event_id}
+                for e in events
+            ],
+            "summary": summary,
+        }))
+        return
+    table = Table(title="Waste classification")
+    table.add_column("Type"); table.add_column("Count", justify="right")
+    table.add_column("Cost USD", justify="right"); table.add_column("Savings USD", justify="right")
+    for t, d in sorted(summary.items(), key=lambda x: -x[1]["savings"]):
+        table.add_row(t, str(d["count"]), f"${d['cost']:.4f}", f"${d['savings']:.4f}")
+    console.print(table)
+    if not events:
+        console.print("[dim]No waste detected — or no events imported yet.[/dim]")
+
+
+@app.command("run")
+def run_cmd(
+    command: list[str] = typer.Argument(..., help="Command to wrap, e.g. `wattclaw run -- pytest -q`"),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Run a shell command, store raw output, print compressed (context-firewall) output."""
+    from .finops.runner import run_command as fr_run
+    root = _resolve_repo(repo_path)
+    res = fr_run(" ".join(command), repo_root=root)
+    print(res.compressed)  # raw stdout — no rich wrapping so the AI sees clean text
+    console.print(
+        f"[dim]raw {res.raw_bytes} → compressed {res.compressed_bytes} bytes "
+        f"({res.reduction_pct:.1f}% reduction); "
+        f"exact={res.counts['exact']} drop={res.counts['drop']} summarize={res.counts['summarize']}[/dim]"
+    )
+    raise typer.Exit(res.returncode)
+
+
 @app.command("bench-matrix")
 def bench_matrix_cmd(
     task: str = typer.Argument(...),
