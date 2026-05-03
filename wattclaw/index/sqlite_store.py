@@ -30,7 +30,20 @@ class IndexStore:
     def _ensure_schema(self) -> None:
         sql = SCHEMA_PATH.read_text()
         self.conn.executescript(sql)
+        self._migrate_events_columns()
         self.conn.commit()
+
+    def _migrate_events_columns(self) -> None:
+        """Add v0.8.0 columns onto a pre-existing events table (idempotent)."""
+        cols = {row[1] for row in self.conn.execute("PRAGMA table_info(events)")}
+        for name, ddl in (
+            ("pr_number",         "ALTER TABLE events ADD COLUMN pr_number INTEGER"),
+            ("issue_key",         "ALTER TABLE events ADD COLUMN issue_key TEXT"),
+            ("intent",            "ALTER TABLE events ADD COLUMN intent TEXT"),
+            ("intent_confidence", "ALTER TABLE events ADD COLUMN intent_confidence REAL"),
+        ):
+            if name not in cols:
+                self.conn.execute(ddl)
 
     def close(self) -> None:
         self.conn.close()
@@ -147,15 +160,113 @@ class IndexStore:
     # ---- evidence-grade tables ----
     def upsert_event(self, event: dict[str, Any]) -> None:
         cols = ("event_id", "repo_id", "commit_sha", "task", "task_hash",
-                "arm", "started_at", "completed_at", "status")
+                "arm", "started_at", "completed_at", "status",
+                "pr_number", "issue_key", "intent", "intent_confidence")
         placeholders = ",".join(f":{c}" for c in cols)
         self.conn.execute(
             f"INSERT INTO events({','.join(cols)}) VALUES({placeholders}) "
             f"ON CONFLICT(event_id) DO UPDATE SET "
-            f"completed_at=excluded.completed_at, status=excluded.status",
+            f"completed_at=excluded.completed_at, status=excluded.status, "
+            f"pr_number=COALESCE(excluded.pr_number, events.pr_number), "
+            f"issue_key=COALESCE(excluded.issue_key, events.issue_key), "
+            f"intent=COALESCE(excluded.intent, events.intent), "
+            f"intent_confidence=COALESCE(excluded.intent_confidence, events.intent_confidence)",
             {c: event.get(c) for c in cols},
         )
         self.conn.commit()
+
+    def attach_event_metadata(self, event_id: str, *,
+                               pr_number: int | None = None,
+                               issue_key: str | None = None) -> None:
+        if pr_number is None and issue_key is None:
+            return
+        self.conn.execute(
+            "UPDATE events SET "
+            "pr_number=COALESCE(?, pr_number), "
+            "issue_key=COALESCE(?, issue_key) "
+            "WHERE event_id=?",
+            (pr_number, issue_key, event_id),
+        )
+        self.conn.commit()
+
+    def events_by_pr(self, repo_id: int) -> dict[int, list[sqlite3.Row]]:
+        rows = self.conn.execute(
+            "SELECT * FROM events WHERE repo_id=? AND pr_number IS NOT NULL "
+            "ORDER BY pr_number, started_at",
+            (repo_id,),
+        ).fetchall()
+        out: dict[int, list[sqlite3.Row]] = {}
+        for r in rows:
+            out.setdefault(int(r["pr_number"]), []).append(r)
+        return out
+
+    def events_by_issue(self, repo_id: int) -> dict[str, list[sqlite3.Row]]:
+        rows = self.conn.execute(
+            "SELECT * FROM events WHERE repo_id=? AND issue_key IS NOT NULL "
+            "ORDER BY issue_key, started_at",
+            (repo_id,),
+        ).fetchall()
+        out: dict[str, list[sqlite3.Row]] = {}
+        for r in rows:
+            out.setdefault(r["issue_key"], []).append(r)
+        return out
+
+    def events_in_window(self, repo_id: int,
+                          start_iso: str, end_iso: str | None) -> list[sqlite3.Row]:
+        if end_iso:
+            return self.conn.execute(
+                "SELECT * FROM events WHERE repo_id=? AND started_at>=? AND started_at<? "
+                "ORDER BY started_at",
+                (repo_id, start_iso, end_iso),
+            ).fetchall()
+        return self.conn.execute(
+            "SELECT * FROM events WHERE repo_id=? AND started_at>=? ORDER BY started_at",
+            (repo_id, start_iso),
+        ).fetchall()
+
+    # ---- pilots ----
+    def insert_pilot(self, row: dict[str, Any]) -> int:
+        cols = ("repo_id", "name", "started_at", "baseline_ended_at",
+                "ended_at", "status", "notes")
+        placeholders = ",".join(f":{c}" for c in cols)
+        cur = self.conn.execute(
+            f"INSERT INTO pilots({','.join(cols)}) VALUES({placeholders})",
+            {c: row.get(c) for c in cols},
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def update_pilot(self, pilot_id: int, **fields: Any) -> None:
+        if not fields:
+            return
+        sets = ", ".join(f"{k}=:{k}" for k in fields)
+        params = {**fields, "id": pilot_id}
+        self.conn.execute(f"UPDATE pilots SET {sets} WHERE id=:id", params)
+        self.conn.commit()
+
+    def latest_pilot(self, repo_id: int) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM pilots WHERE repo_id=? ORDER BY started_at DESC LIMIT 1",
+            (repo_id,),
+        ).fetchone()
+
+    # ---- budget_decisions ----
+    def insert_budget_decision(self, row: dict[str, Any]) -> int:
+        cols = ("ts", "repo_id", "task", "estimated_cost_usd",
+                "cap_usd", "decision", "approved_by", "notes")
+        placeholders = ",".join(f":{c}" for c in cols)
+        cur = self.conn.execute(
+            f"INSERT INTO budget_decisions({','.join(cols)}) VALUES({placeholders})",
+            {c: row.get(c) for c in cols},
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def budget_decisions_for(self, repo_id: int, limit: int = 100) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM budget_decisions WHERE repo_id=? "
+            "ORDER BY ts DESC LIMIT ?", (repo_id, limit),
+        ).fetchall()
 
     def get_event(self, event_id: str) -> sqlite3.Row | None:
         return self.conn.execute(

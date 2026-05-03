@@ -73,7 +73,11 @@ CREATE TABLE IF NOT EXISTS events (
   arm TEXT,                       -- 'baseline' | 'wattclaw'
   started_at TEXT NOT NULL,
   completed_at TEXT,
-  status TEXT                     -- 'running' | 'success' | 'failed' | 'aborted'
+  status TEXT,                    -- 'running' | 'success' | 'failed' | 'aborted'
+  pr_number INTEGER,              -- linked GitHub/GitLab PR for cost-per-PR
+  issue_key TEXT,                 -- linked Jira/GitHub issue for cost-per-issue
+  intent TEXT,                    -- Layer-3 intent classification result
+  intent_confidence REAL          -- 0..1 from the classifier
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_repo ON events(repo_id, started_at);
@@ -201,3 +205,30 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor);
+
+-- ---- Pilot phase markers (Week 1 baseline → Week 2-3 optimize → Week 4 report) ----
+CREATE TABLE IF NOT EXISTS pilots (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  baseline_ended_at TEXT,
+  ended_at TEXT,
+  status TEXT NOT NULL,                      -- 'baseline' | 'optimizing' | 'completed'
+  notes TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pilots_repo ON pilots(repo_id);
+
+-- ---- Budget enforcement decisions ----
+CREATE TABLE IF NOT EXISTS budget_decisions (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  task TEXT,
+  estimated_cost_usd REAL,
+  cap_usd REAL,
+  decision TEXT,                              -- 'allow' | 'warn' | 'require_approval' | 'block'
+  approved_by TEXT,
+  notes TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_budget_repo ON budget_decisions(repo_id, ts);

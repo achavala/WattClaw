@@ -490,6 +490,243 @@ def import_billing(
         console.print(bm)
 
 
+@app.command("classify")
+def classify_cmd(
+    task: str = typer.Argument(..., help="Free-text task description"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Layer-3 intent classifier: route a task description to a model tier."""
+    from .finops.intent_classifier import classify
+    r = classify(task)
+    if json_output:
+        console.print_json(json.dumps({
+            "intent": r.intent.value, "confidence": r.confidence,
+            "matched": r.matched_pattern,
+            "recommended_tier": r.recommended_tier,
+            "max_input_tokens": r.max_input_tokens,
+            "tools": list(r.suggested_tools),
+            "notes": r.notes,
+        }))
+        return
+    table = Table(title=f"Intent → {r.intent.value}")
+    table.add_column("Field"); table.add_column("Value")
+    table.add_row("Confidence", f"{r.confidence:.2f}")
+    table.add_row("Matched pattern", r.matched_pattern or "—")
+    table.add_row("Recommended tier", r.recommended_tier)
+    table.add_row("Max input tokens", f"{r.max_input_tokens:,}")
+    table.add_row("Suggested tools", ", ".join(r.suggested_tools) or "—")
+    table.add_row("Notes", r.notes)
+    console.print(table)
+
+
+@app.command("budget")
+def budget_cmd(
+    task: str = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    soft: float = typer.Option(1.00, "--soft"),
+    hard: float = typer.Option(10.00, "--hard"),
+    block: float = typer.Option(100.00, "--block"),
+    auto_approve: bool = typer.Option(False, "--auto-approve"),
+    approved_by: str = typer.Option("", "--approved-by",
+        help="If set, the decision is recorded as approved"),
+    max_files: int = typer.Option(8, "--max-files"),
+) -> None:
+    """Estimate task cost + apply soft/hard/block caps; record the decision."""
+    from .context.context_packet import build_packet
+    from .finops.budget_guard import estimate_cost, evaluate, record
+    from .routing.model_router import choose_model
+    root = _resolve_repo(repo_path)
+    _load_overrides(root)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        summary, files, edges = _load_files(store, repo_id)
+        packet = build_packet(task, summary, files, root,
+                                max_files=max_files, edges=edges)
+        decision = choose_model(task, packet.prompt_tokens,
+                                  files_used=packet.files_used)
+        cost = estimate_cost(decision.model_key, packet.prompt_tokens)
+        bd = evaluate(cost, soft_cap_usd=soft, hard_cap_usd=hard,
+                       block_cap_usd=block,
+                       auto_approve=auto_approve or bool(approved_by))
+        record(store, repo_id, task, bd, approved_by=(approved_by or None))
+
+    color = {"allow": "green", "warn": "yellow",
+             "require_approval": "yellow", "block": "red"}.get(bd.decision.value, "white")
+    table = Table(title=f"Budget decision → [{color}]{bd.decision.value}[/{color}]")
+    table.add_column("Field"); table.add_column("Value")
+    table.add_row("Task", task)
+    table.add_row("Routed model", decision.model_key)
+    table.add_row("Estimated cost", f"${bd.estimated_cost_usd:.4f}")
+    table.add_row("Cap that triggered", f"${bd.cap_usd:.2f}")
+    table.add_row("Rationale", bd.rationale)
+    console.print(table)
+    if bd.decision.value == "block":
+        raise typer.Exit(2)
+
+
+@app.command("link-pr")
+def link_pr_cmd(
+    event_id: str = typer.Argument(...),
+    pr: int = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Tag an event with a PR number for cost-per-PR attribution."""
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        store.attach_event_metadata(event_id, pr_number=pr)
+    console.print(f"[green]linked[/green] {event_id} → PR #{pr}")
+
+
+@app.command("link-issue")
+def link_issue_cmd(
+    event_id: str = typer.Argument(...),
+    issue: str = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Tag an event with a Jira/GitHub issue key for cost-per-issue attribution."""
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        store.attach_event_metadata(event_id, issue_key=issue)
+    console.print(f"[green]linked[/green] {event_id} → issue {issue}")
+
+
+@app.command("cost-per-pr")
+def cost_per_pr_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show AI cost per PR (tagged via `wattclaw link-pr`)."""
+    from .finops.cost_attribution import cost_per_accepted_pr, cost_per_pr
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        groups = cost_per_pr(store, repo_id)
+    if json_output:
+        console.print_json(json.dumps([{
+            "pr": g.key, "events": g.events,
+            "input_tokens": g.input_tokens, "output_tokens": g.output_tokens,
+            "cost_usd": g.cost_usd, "failed_cost_usd": g.failed_cost_usd,
+            "accepted": g.accepted,
+        } for g in groups]))
+        return
+    table = Table(title="AI cost per PR")
+    table.add_column("PR"); table.add_column("Events", justify="right")
+    table.add_column("Input tok", justify="right")
+    table.add_column("Output tok", justify="right")
+    table.add_column("Cost USD", justify="right")
+    table.add_column("Accepted", justify="center")
+    for g in groups:
+        table.add_row(g.key, str(g.events), f"{g.input_tokens:,}",
+                      f"{g.output_tokens:,}", f"${g.cost_usd:.4f}",
+                      "✓" if g.accepted else "—")
+    console.print(table)
+    n, total, per = cost_per_accepted_pr(groups)
+    if n:
+        console.print(f"[bold]Cost per accepted PR:[/bold] "
+                      f"${per:.4f}  ({n} accepted, ${total:.2f} total)")
+
+
+@app.command("cost-per-issue")
+def cost_per_issue_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show AI cost per Jira/GitHub issue (tagged via `wattclaw link-issue`)."""
+    from .finops.cost_attribution import cost_per_issue
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        groups = cost_per_issue(store, repo_id)
+    if json_output:
+        console.print_json(json.dumps([{
+            "issue": g.key, "events": g.events,
+            "cost_usd": g.cost_usd, "accepted": g.accepted,
+        } for g in groups]))
+        return
+    table = Table(title="AI cost per issue")
+    table.add_column("Issue"); table.add_column("Events", justify="right")
+    table.add_column("Cost USD", justify="right")
+    table.add_column("Accepted", justify="center")
+    for g in groups:
+        table.add_row(g.key, str(g.events), f"${g.cost_usd:.4f}",
+                      "✓" if g.accepted else "—")
+    console.print(table)
+
+
+pilot_app = typer.Typer(help="4-week customer pilot harness (baseline → optimize → report)")
+app.add_typer(pilot_app, name="pilot")
+
+
+@pilot_app.command("init")
+def pilot_init_cmd(
+    name: str = typer.Argument(..., help="Pilot name (free text)"),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Mark the start of a pilot — events recorded after this go in the baseline window."""
+    from .finops.pilot import init_pilot
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        pid = init_pilot(store, repo_id, name)
+    console.print(f"[green]Started pilot[/green] '{name}' (id={pid})  — baseline phase open")
+
+
+@pilot_app.command("optimize")
+def pilot_optimize_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Close the baseline window; events from now on go in the optimized window."""
+    from .finops.pilot import begin_optimize
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        try:
+            p = begin_optimize(store, repo_id)
+        except RuntimeError as e:
+            console.print(f"[red]{e}[/red]"); raise typer.Exit(1)
+    console.print(f"[green]Baseline closed[/green] for pilot '{p['name']}'  — optimized phase open")
+
+
+@pilot_app.command("report")
+def pilot_report_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Close the pilot and emit the before/after executive report."""
+    from .finops.pilot import finalize
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        try:
+            r = finalize(store, repo_id)
+        except RuntimeError as e:
+            console.print(f"[red]{e}[/red]"); raise typer.Exit(1)
+    if json_output:
+        console.print_json(json.dumps(r.to_dict())); return
+    table = Table(title=f"Pilot report — {r.pilot_name}")
+    table.add_column("Phase"); table.add_column("Events", justify="right")
+    table.add_column("Input tok", justify="right")
+    table.add_column("Cost USD", justify="right")
+    table.add_column("Frontier calls", justify="right")
+    for label, p in (("baseline", r.baseline), ("optimized", r.optimized)):
+        table.add_row(label, str(p.events), f"{p.input_tokens:,}",
+                      f"${p.cost_usd:.4f}", str(p.frontier_calls))
+    console.print(table)
+    console.print(f"[bold cyan]Cost reduction:[/bold cyan] {r.cost_reduction_pct:.1f}%   "
+                  f"[bold cyan]Token reduction:[/bold cyan] {r.token_reduction_pct:.1f}%")
+    console.print(f"[dim]{r.quality_proof}[/dim]")
+
+
 @app.command("track-merge")
 def track_merge_cmd(
     commit_sha: str = typer.Argument(...),

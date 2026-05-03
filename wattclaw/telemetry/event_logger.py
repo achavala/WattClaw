@@ -12,7 +12,9 @@ from ..index.sqlite_store import IndexStore
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # microseconds — pilot phase windows depend on event timestamps being
+    # finer-grained than the human-eye second.
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def _commit_sha(repo_root: str | Path) -> str | None:
