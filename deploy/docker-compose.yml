@@ -1,0 +1,60 @@
+# WattClaw enterprise pilot — Docker Compose
+#
+# Brings up the dashboard, a Postgres backend (for the production schema), and
+# a MinIO bucket for evidence-packet archive. Mount your repos read-only at
+# /repos so the scanner can reach them.
+#
+#   docker compose up --build
+#   open http://localhost:8501       # Streamlit dashboard
+#   open http://localhost:9001       # MinIO console (admin/admin12345)
+services:
+  wattclaw-dashboard:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: wattclaw:dev
+    container_name: wattclaw-dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      WATTCLAW_DB_URL: postgres://wattclaw:wattclaw@postgres:5432/wattclaw
+      AWS_ACCESS_KEY_ID: admin
+      AWS_SECRET_ACCESS_KEY: admin12345
+      WATTCLAW_S3_ENDPOINT: http://minio:9000
+      WATTCLAW_S3_BUCKET: wattclaw-evidence
+    volumes:
+      - wattclaw-data:/data
+      - ${WATTCLAW_REPOS:-./demo-repos}:/repos:ro
+    depends_on:
+      - postgres
+      - minio
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: wattclaw-postgres
+    environment:
+      POSTGRES_USER: wattclaw
+      POSTGRES_PASSWORD: wattclaw
+      POSTGRES_DB: wattclaw
+    ports:
+      - "5432:5432"
+    volumes:
+      - wattclaw-pg:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: wattclaw-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: admin12345
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # console
+    volumes:
+      - wattclaw-minio:/data
+
+volumes:
+  wattclaw-data:
+  wattclaw-pg:
+  wattclaw-minio:

@@ -812,4 +812,17 @@ def generate_proof_pack(
         },
     }
     (out / "proof_pack.json").write_text(json.dumps(summary, indent=2))
+
+    # Optionally render PDF versions of executive summary + pilot pricing.
+    # We import lazily so the proof-pack flow doesn't fail if reportlab is
+    # missing — customers without it still get the markdown.
+    try:
+        from scripts.build_proof_pdfs import md_to_pdf  # type: ignore
+        md_to_pdf(out / "01_executive_summary.md",
+                  out / "01_executive_summary.pdf")
+        md_to_pdf(out / "08_pilot_pricing.md",
+                  out / "08_pilot_pricing.pdf")
+    except Exception:
+        pass
+
     return summary
