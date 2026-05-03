@@ -52,11 +52,20 @@ def _load_files(store: IndexStore, repo_id: int) -> tuple[dict, list[dict], list
 
 
 @app.command()
-def scan(repo_path: str = typer.Argument(".", help="Repo root to scan")) -> None:
+def scan(
+    repo_path: str = typer.Argument(".", help="Repo root to scan"),
+    ignore: list[str] = typer.Option(
+        [], "--ignore", "-i",
+        help="Extra directory names to skip (repeatable). Common: data logs models",
+    ),
+) -> None:
     """Build .wattclaw/index.sqlite for this repo (RepoDNA + dep graph + lint detection)."""
     root = _resolve_repo(repo_path)
+    extra_ignore = set(ignore)
+    if extra_ignore:
+        console.print(f"[dim]Extra ignore dirs: {sorted(extra_ignore)}[/dim]")
     console.print(f"[bold]Scanning[/bold] {root}")
-    result = scan_repo(root)
+    result = scan_repo(root, ignore_dirs=extra_ignore or None)
     summary = result["summary"]
     files = result["files"]
     edges = extract_edges(root, files)
