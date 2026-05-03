@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>AI Coding Power Bill — WattClaw</title>
+<style>
+:root {
+  --fg:#1a1f2c; --muted:#5b6478; --bg:#f7f8fb; --card:#fff;
+  --border:#e3e7ee; --accent:#0a7d4f; --warn:#b13b1c;
+  --measured:#105d3a; --measured-bg:#e6f4ec;
+  --estimate:#8a4a00; --estimate-bg:#fff1d9;
+  --calc:#1a52a8; --calc-bg:#e6efff;
+}
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  color:var(--fg);background:var(--bg);margin:0;padding:2rem 1rem; }
+.wrap { max-width:1080px; margin:0 auto; }
+h1 { font-size:1.7rem; margin:0 0 .3rem; }
+h2 { font-size:1.2rem; margin:1.4rem 0 .5rem; padding-bottom:.25rem;
+       border-bottom:1px solid var(--border); }
+.sub { color:var(--muted); font-size:.95rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:.75rem; margin:1rem 0 1.5rem; }
+.card { background:var(--card); border:1px solid var(--border);
+         border-radius:10px; padding:.9rem 1rem; }
+.card .label { color:var(--muted); font-size:.78rem; text-transform:uppercase;
+                letter-spacing:.04em; }
+.card .value { font-size:1.4rem; font-weight:600; margin:.25rem 0 .35rem;
+                color:#0a3a4a; }
+section { background:var(--card); border:1px solid var(--border);
+            border-radius:10px; padding:1rem 1.25rem; margin:1rem 0; }
+table { border-collapse:collapse; width:100%; font-size:.92rem; }
+th, td { border-bottom:1px solid var(--border); padding:.45rem .6rem;
+          text-align:left; vertical-align:top; }
+th { background:#fafbfd; font-weight:600; }
+tr.power-bill td:nth-child(2) { color:var(--warn); font-variant-numeric:tabular-nums; }
+tr.power-bill td:nth-child(3) { color:var(--accent); font-variant-numeric:tabular-nums; }
+tr.power-bill td:nth-child(4) { font-weight:600; font-variant-numeric:tabular-nums; }
+.badge { display:inline-block; padding:2px 8px; border-radius:999px;
+          font-size:.72em; font-weight:600; letter-spacing:.02em; }
+.badge.measured { color:var(--measured); background:var(--measured-bg); }
+.badge.estimated { color:var(--estimate); background:var(--estimate-bg); }
+.badge.calculated { color:var(--calc); background:var(--calc-bg); }
+code { background:#eef1f6; padding:0 .3rem; border-radius:4px; font-size:.9em; }
+footer { margin-top:2rem; color:var(--muted); font-size:.82rem;
+          border-top:1px solid var(--border); padding-top:1rem; }
+.callout { background:#fff7e6; border:1px solid #f0c97a;
+            border-radius:10px; padding:1rem 1.25rem; margin:1rem 0; }
+</style></head><body><div class="wrap">
+<header><h1>AI Coding Power Bill</h1><div class="sub">Per-repo savings from running every coding task through WattClaw vs. a raw frontier-agent baseline. Every number carries its proof label.</div></header>
+<div class="grid">
+<div class="card"><div class="label">AI spend saved</div><div class="value">$71.71</div><span class="badge calculated">calculated_from_provider_pricing</span> <div class="sub">99.7% of baseline</div></div>
+<div class="card"><div class="label">Tokens not sent</div><div class="value">13,811,257</div><span class="badge measured">measured</span> <div class="sub">99.2% of baseline</div></div>
+<div class="card"><div class="label">Estimated kWh saved (mid)</div><div class="value">1.0381</div><span class="badge estimated">estimated_with_confidence_band</span> <div class="sub">98.4% of baseline</div></div>
+<div class="card"><div class="label">Repos benchmarked</div><div class="value">3</div><div class="sub">10 A/B-compared events</div></div>
+</div>
+<div class="callout"><h2 style="margin-top:0">Monthly extrapolation (CFO view)</h2><p>Average savings per task: <strong>$6.82</strong>. Assuming <strong>8</strong> coding tasks/dev/day × <strong>100</strong> developers × <strong>22</strong> workdays:</p><p style="font-size:1.4rem;font-weight:600">Monthly savings: $119,953.23 · Annual savings: $1,439,438.70</p><p class="sub">Override the assumptions: <code>wattclaw proof-pack ... --devs N --tasks-per-day N --workdays N</code></p></div>
+<section><h2>small-repo (WattClaw) <span class="sub">(2 baseline / 2 wattclaw events, ~93 files)</span></h2><table><thead><tr><th>KPI</th><th>Baseline</th><th>WattClaw</th><th>Savings</th><th>Proof</th></tr></thead><tbody><tr class="power-bill"><td>Input tokens</td><td>183,348</td><td>9,383</td><td>94.9%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Output tokens</td><td>18,000</td><td>3,000</td><td>83.3%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cached input tokens</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Total model calls</td><td>6</td><td>2</td><td>66.7%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Frontier calls</td><td>6</td><td>0</td><td>100.0%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cost USD</td><td>1.3667</td><td>0.0168</td><td>98.8%</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Failed-attempt cost USD</td><td>0.9112</td><td>0.0000</td><td>—</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Estimated kWh (low)</td><td>0.0056</td><td>0.0006</td><td>90.6%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (mid)</td><td>0.0230</td><td>0.0023</td><td>90.0%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (high)</td><td>0.0607</td><td>0.0057</td><td>89.2%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Cloud repo exposure %</td><td>100.00%</td><td>5.12%</td><td>94.9%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Sensitive files blocked</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Secrets redacted inline</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr></tbody></table></section>
+<section><h2>trading-repo (Mac-Mini-0DTE) <span class="sub">(3 baseline / 3 wattclaw events, ~1067 files)</span></h2><table><thead><tr><th>KPI</th><th>Baseline</th><th>WattClaw</th><th>Savings</th><th>Proof</th></tr></thead><tbody><tr class="power-bill"><td>Input tokens</td><td>8,428,401</td><td>42,448</td><td>99.5%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Output tokens</td><td>27,000</td><td>4,500</td><td>83.3%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cached input tokens</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Total model calls</td><td>9</td><td>3</td><td>66.7%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Frontier calls</td><td>9</td><td>0</td><td>100.0%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cost USD</td><td>42.8170</td><td>0.0649</td><td>99.8%</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Failed-attempt cost USD</td><td>28.5447</td><td>0.0000</td><td>—</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Estimated kWh (low)</td><td>0.1329</td><td>0.0013</td><td>99.2%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (mid)</td><td>0.6233</td><td>0.0055</td><td>99.1%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (high)</td><td>1.7897</td><td>0.0145</td><td>99.0%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Cloud repo exposure %</td><td>100.00%</td><td>0.50%</td><td>99.5%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Sensitive files blocked</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Secrets redacted inline</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr></tbody></table></section>
+<section><h2>infra-repo (AI-RUN-SOS) <span class="sub">(5 baseline / 5 wattclaw events, ~12588 files)</span></h2><table><thead><tr><th>KPI</th><th>Baseline</th><th>WattClaw</th><th>Savings</th><th>Proof</th></tr></thead><tbody><tr class="power-bill"><td>Input tokens</td><td>5,316,450</td><td>65,111</td><td>98.8%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Output tokens</td><td>45,000</td><td>7,500</td><td>83.3%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cached input tokens</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Total model calls</td><td>15</td><td>5</td><td>66.7%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Frontier calls</td><td>15</td><td>0</td><td>100.0%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Cost USD</td><td>27.7073</td><td>0.1026</td><td>99.6%</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Failed-attempt cost USD</td><td>18.4715</td><td>0.0000</td><td>—</td><td><span class="badge calculated">calculated_from_provider_pricing</span></td></tr><tr class="power-bill"><td>Estimated kWh (low)</td><td>0.0881</td><td>0.0021</td><td>98.0%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (mid)</td><td>0.4083</td><td>0.0088</td><td>97.9%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Estimated kWh (high)</td><td>1.1638</td><td>0.0229</td><td>97.6%</td><td><span class="badge estimated">estimated_with_confidence_band</span></td></tr><tr class="power-bill"><td>Cloud repo exposure %</td><td>100.00%</td><td>1.22%</td><td>98.8%</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Sensitive files blocked</td><td>0</td><td>35</td><td>—</td><td><span class="badge measured">measured</span></td></tr><tr class="power-bill"><td>Secrets redacted inline</td><td>0</td><td>0</td><td>—</td><td><span class="badge measured">measured</span></td></tr></tbody></table></section>
+<footer>Generated by <code>wattclaw proof-pack</code>. Proof labels: <span class="badge measured">measured</span> comes directly from the API/test run; <span class="badge calculated">calculated_from_provider_pricing</span> is a formula on measured data + public pricing; <span class="badge estimated">estimated_with_confidence_band</span> uses public hardware envelopes (NVIDIA H100 350–700W) and PUE 1.10–1.50. WattClaw never claims exact provider-side wattage.</footer>
+</div></body></html>

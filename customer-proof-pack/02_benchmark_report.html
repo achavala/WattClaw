@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>WattClaw — Benchmark Report</title>
+<style>
+:root {
+  --fg:#1a1f2c; --muted:#5b6478; --bg:#f7f8fb; --card:#fff;
+  --border:#e3e7ee; --accent:#0a7d4f; --warn:#b13b1c;
+  --measured:#105d3a; --measured-bg:#e6f4ec;
+  --estimate:#8a4a00; --estimate-bg:#fff1d9;
+  --calc:#1a52a8; --calc-bg:#e6efff;
+}
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  color:var(--fg);background:var(--bg);margin:0;padding:2rem 1rem; }
+.wrap { max-width:1080px; margin:0 auto; }
+h1 { font-size:1.7rem; margin:0 0 .3rem; }
+h2 { font-size:1.2rem; margin:1.4rem 0 .5rem; padding-bottom:.25rem;
+       border-bottom:1px solid var(--border); }
+.sub { color:var(--muted); font-size:.95rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:.75rem; margin:1rem 0 1.5rem; }
+.card { background:var(--card); border:1px solid var(--border);
+         border-radius:10px; padding:.9rem 1rem; }
+.card .label { color:var(--muted); font-size:.78rem; text-transform:uppercase;
+                letter-spacing:.04em; }
+.card .value { font-size:1.4rem; font-weight:600; margin:.25rem 0 .35rem;
+                color:#0a3a4a; }
+section { background:var(--card); border:1px solid var(--border);
+            border-radius:10px; padding:1rem 1.25rem; margin:1rem 0; }
+table { border-collapse:collapse; width:100%; font-size:.92rem; }
+th, td { border-bottom:1px solid var(--border); padding:.45rem .6rem;
+          text-align:left; vertical-align:top; }
+th { background:#fafbfd; font-weight:600; }
+tr.power-bill td:nth-child(2) { color:var(--warn); font-variant-numeric:tabular-nums; }
+tr.power-bill td:nth-child(3) { color:var(--accent); font-variant-numeric:tabular-nums; }
+tr.power-bill td:nth-child(4) { font-weight:600; font-variant-numeric:tabular-nums; }
+.badge { display:inline-block; padding:2px 8px; border-radius:999px;
+          font-size:.72em; font-weight:600; letter-spacing:.02em; }
+.badge.measured { color:var(--measured); background:var(--measured-bg); }
+.badge.estimated { color:var(--estimate); background:var(--estimate-bg); }
+.badge.calculated { color:var(--calc); background:var(--calc-bg); }
+code { background:#eef1f6; padding:0 .3rem; border-radius:4px; font-size:.9em; }
+footer { margin-top:2rem; color:var(--muted); font-size:.82rem;
+          border-top:1px solid var(--border); padding-top:1rem; }
+.callout { background:#fff7e6; border:1px solid #f0c97a;
+            border-radius:10px; padding:1rem 1.25rem; margin:1rem 0; }
+</style></head><body><div class="wrap">
+<header><h1>WattClaw Benchmark Report</h1><div class="sub">Three customer-style benchmarks: small repo · trading repo · infra repo.</div></header>
+<section><h2>Benchmark A — small-repo (WattClaw)</h2><p class="sub">2 baseline + 2 wattclaw events recorded.</p><div class="grid"><div class="card"><div class="label">Cost saved</div><div class="value">$1.35</div><div class="sub">98.8% reduction · <span class="badge calculated">calculated_from_provider_pricing</span></div></div><div class="card"><div class="label">Tokens avoided</div><div class="value">173,965</div><div class="sub">94.9% · <span class="badge measured">measured</span></div></div><div class="card"><div class="label">Frontier calls avoided</div><div class="value">6</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">Cloud exposure cut</div><div class="value">100% → 5.12%</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">kWh saved (band)</div><div class="value">90.6–89.2%</div><div class="sub"><span class="badge estimated">estimated_with_confidence_band</span></div></div></div></section>
+<section><h2>Benchmark B — trading-repo (Mac-Mini-0DTE)</h2><p class="sub">3 baseline + 3 wattclaw events recorded.</p><div class="grid"><div class="card"><div class="label">Cost saved</div><div class="value">$42.75</div><div class="sub">99.8% reduction · <span class="badge calculated">calculated_from_provider_pricing</span></div></div><div class="card"><div class="label">Tokens avoided</div><div class="value">8,385,953</div><div class="sub">99.5% · <span class="badge measured">measured</span></div></div><div class="card"><div class="label">Frontier calls avoided</div><div class="value">9</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">Cloud exposure cut</div><div class="value">100% → 0.50%</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">kWh saved (band)</div><div class="value">99.2–99.0%</div><div class="sub"><span class="badge estimated">estimated_with_confidence_band</span></div></div></div></section>
+<section><h2>Benchmark C — infra-repo (AI-RUN-SOS)</h2><p class="sub">5 baseline + 5 wattclaw events recorded.</p><div class="grid"><div class="card"><div class="label">Cost saved</div><div class="value">$27.60</div><div class="sub">99.6% reduction · <span class="badge calculated">calculated_from_provider_pricing</span></div></div><div class="card"><div class="label">Tokens avoided</div><div class="value">5,251,339</div><div class="sub">98.8% · <span class="badge measured">measured</span></div></div><div class="card"><div class="label">Frontier calls avoided</div><div class="value">15</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">Cloud exposure cut</div><div class="value">100% → 1.22%</div><div class="sub"><span class="badge measured">measured</span></div></div><div class="card"><div class="label">kWh saved (band)</div><div class="value">98.0–97.6%</div><div class="sub"><span class="badge estimated">estimated_with_confidence_band</span></div></div></div></section>
+</div></body></html>

@@ -1,0 +1,50 @@
+{
+  "generated_at": "2026-05-03T03:32:21+00:00",
+  "out_dir": "/Users/chavala/WattClaw/customer-proof-pack",
+  "repos": [
+    {
+      "path": "/Users/chavala/WattClaw",
+      "label": "small-repo (WattClaw)",
+      "cost_baseline": 1.36674,
+      "cost_wattclaw": 0.016822,
+      "savings_pct": 98.76918799479051,
+      "events_baseline": 2,
+      "events_wattclaw": 2
+    },
+    {
+      "path": "/Users/chavala/Mac-Mini-0DTE",
+      "label": "trading-repo (Mac-Mini-0DTE)",
+      "cost_baseline": 42.81700500000001,
+      "cost_wattclaw": 0.064948,
+      "savings_pct": 99.8483126038358,
+      "events_baseline": 3,
+      "events_wattclaw": 3
+    },
+    {
+      "path": "/Users/chavala/AI-RUN-SOS",
+      "label": "infra-repo (AI-RUN-SOS)",
+      "cost_baseline": 27.707250000000002,
+      "cost_wattclaw": 0.10261100000000001,
+      "savings_pct": 99.6296601070117,
+      "events_baseline": 5,
+      "events_wattclaw": 5
+    }
+  ],
+  "monthly_savings": {
+    "avg_savings_per_task_usd": 6.815524155555557,
+    "tasks_per_dev_per_day": 8,
+    "developers": 100,
+    "workdays_per_month": 22,
+    "monthly_savings_usd": 119953.23,
+    "annual_savings_usd": 1439438.7
+  },
+  "totals": {
+    "baseline_cost_usd": 71.890995,
+    "wattclaw_cost_usd": 0.18438100000000002,
+    "input_tokens_saved": 13811257,
+    "frontier_calls_avoided": 30,
+    "kwh_mid_saved": 1.0381059722222223,
+    "sensitive_files_blocked": 35,
+    "secrets_redacted": 0
+  }
+}

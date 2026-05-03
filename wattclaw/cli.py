@@ -623,6 +623,62 @@ def impact(
     )
 
 
+@app.command("proof-pack")
+def proof_pack(
+    repo: list[str] = typer.Option([], "--repo", "-r",
+        help="Repeatable: --repo <path> --repo <path> ..."),
+    label: list[str] = typer.Option([], "--label", "-L",
+        help="Optional matching --label per --repo"),
+    out: str = typer.Option("./customer-proof-pack", "--out", "-o"),
+    devs: int = typer.Option(100, "--devs", help="Developers (CFO calculator)"),
+    tasks_per_day: int = typer.Option(8, "--tasks-per-day"),
+    workdays: int = typer.Option(22, "--workdays"),
+) -> None:
+    """Generate the customer-grade /customer-proof-pack/ folder for sales/audit use."""
+    from .proof_pack import (
+        SavingsAssumptions,
+        generate_proof_pack,
+    )
+    if not repo:
+        console.print("[red]Pass at least one --repo <path>.[/red]")
+        raise typer.Exit(2)
+    repos: list[tuple[str, str]] = []
+    for i, r in enumerate(repo):
+        lbl = label[i] if i < len(label) else Path(r).name
+        repos.append((str(_resolve_repo(r)), lbl))
+
+    summary = generate_proof_pack(
+        repos, out,
+        savings_assumptions=SavingsAssumptions(
+            tasks_per_dev_per_day=tasks_per_day,
+            developers=devs,
+            workdays_per_month=workdays,
+        ),
+    )
+
+    console.print(f"[green]Proof pack written to[/green] {summary['out_dir']}")
+    table = Table(title="Per-repo summary")
+    table.add_column("Repo"); table.add_column("Baseline $", justify="right")
+    table.add_column("WattClaw $", justify="right"); table.add_column("Saved %", justify="right")
+    table.add_column("Events", justify="right")
+    for r in summary["repos"]:
+        table.add_row(
+            r["label"], f"${r['cost_baseline']:.2f}", f"${r['cost_wattclaw']:.2f}",
+            f"{r['savings_pct']:.1f}%",
+            f"{r['events_baseline']}/{r['events_wattclaw']}",
+        )
+    console.print(table)
+    ms = summary["monthly_savings"]
+    console.print(
+        f"[bold cyan]CFO extrapolation:[/bold cyan] "
+        f"${ms['monthly_savings_usd']:,.2f}/month · "
+        f"${ms['annual_savings_usd']:,.2f}/year "
+        f"(${ms['avg_savings_per_task_usd']:.2f}/task × "
+        f"{ms['tasks_per_dev_per_day']} tasks × {ms['developers']} devs × "
+        f"{ms['workdays_per_month']} days)"
+    )
+
+
 @app.command()
 def bill(
     repo_path: str = typer.Option(".", "--repo", "-r"),
