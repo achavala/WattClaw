@@ -448,6 +448,43 @@ def evidence(
         console.print(rendered)
 
 
+@app.command("bench-matrix")
+def bench_matrix_cmd(
+    task: str = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    stacks: str = typer.Option("A,B,C,D,E,F", "--stacks",
+        help="Comma-separated subset of A,B,C,D,E,F (full WattClaw stack)"),
+) -> None:
+    """Run the same task under multiple stack profiles (A→F) for marginal-value comparison."""
+    from .bench_matrix import run_matrix
+    root = _resolve_repo(repo_path)
+    _load_overrides(root)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red] Run `wattclaw scan` first.")
+            raise typer.Exit(1)
+        results = run_matrix(store, repo_id, root, task,
+                             stacks=[s.strip() for s in stacks.split(",")])
+
+    table = Table(title="Stack benchmark matrix")
+    table.add_column("Stack"); table.add_column("Description")
+    table.add_column("Baseline $", justify="right")
+    table.add_column("WattClaw $", justify="right")
+    table.add_column("Saved %", justify="right")
+    table.add_column("Files used", justify="right")
+    table.add_column("Firewall (dropped/summarized)", justify="right")
+    for r in results:
+        table.add_row(
+            r.stack, r.description,
+            f"${r.baseline_cost_usd:.4f}", f"${r.wattclaw_cost_usd:.4f}",
+            f"{r.cost_savings_pct:.1f}%",
+            f"{r.files_used}/{r.files_total}",
+            f"{r.firewall_dropped_lines}/{r.firewall_summarized_lines}",
+        )
+    console.print(table)
+
+
 @app.command()
 def gui(
     repo_path: str = typer.Option(".", "--repo", "-r"),

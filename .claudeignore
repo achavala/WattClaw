@@ -1,0 +1,70 @@
+# Repo hygiene — block obvious token-burning paths from any AI coding agent.
+# Mirrors WattClaw's scanner DEFAULT_IGNORE_DIRS so `wattclaw scan` and any
+# Claude Code / Cursor session see the same set.
+
+# Build artifacts
+node_modules/
+dist/
+build/
+target/
+.next/
+.turbo/
+.vite/
+.svelte-kit/
+.parcel-cache/
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Coverage / reports
+coverage/
+htmlcov/
+playwright-report/
+test-results/
+.coverage
+
+# Locks (already exact; never need re-summarization)
+*.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+poetry.lock
+Pipfile.lock
+Cargo.lock
+
+# Logs / data / artifacts
+*.log
+logs/
+tmp/
+.cache/
+data/
+artifacts/
+screenshots/
+models/
+
+# Env / secrets — sensitive; WattClaw also blocks these via secret_detector
+.env
+.env.*
+secrets.yaml
+secrets.json
+credentials.json
+*.pem
+*.key
+id_rsa*
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+
+# WattClaw's own local index (large SQLite + worktrees)
+.wattclaw/
