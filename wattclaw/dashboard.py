@@ -1,7 +1,7 @@
 """Streamlit dashboard for WattClaw.
 
 Run via:  wattclaw dashboard --repo <path>
-which calls:  streamlit run -m wattclaw.dashboard -- --repo <path>
+which calls:  streamlit run wattclaw/streamlit_app.py -- --repo <path>
 
 Pages:
   1. AI Coding Power Bill — pick two events to compare
@@ -61,7 +61,7 @@ def main() -> None:
             wc_eid = col2.selectbox("WattClaw event", wattclaw_ids)
             cmp = compare_event_pair(store, base_eid, wc_eid)
             st.subheader("KPIs")
-            st.dataframe(cmp["rows"], use_container_width=True)
+            st.dataframe(cmp["rows"], width="stretch")
             band = cmp["energy_band_pct"]
             st.metric(
                 "Estimated remote-energy reduction band",
