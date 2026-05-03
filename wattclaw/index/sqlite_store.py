@@ -277,3 +277,62 @@ class IndexStore:
         return self.conn.execute(
             "SELECT * FROM evidence_packets WHERE event_id=?", (event_id,)
         ).fetchone()
+
+    # ---- quality_history ----
+    def insert_quality_history(self, row: dict[str, Any]) -> int:
+        cols = ("repo_id", "ts", "kind", "commit_sha", "reverts_sha",
+                "pr_number", "ai_assisted", "event_id", "coverage_pct",
+                "defect_severity", "notes")
+        placeholders = ",".join(f":{c}" for c in cols)
+        cur = self.conn.execute(
+            f"INSERT INTO quality_history({','.join(cols)}) VALUES({placeholders})",
+            {c: row.get(c) for c in cols},
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def quality_history_for(self, repo_id: int,
+                             kind: str | None = None) -> list[sqlite3.Row]:
+        if kind is None:
+            return self.conn.execute(
+                "SELECT * FROM quality_history WHERE repo_id=? ORDER BY ts",
+                (repo_id,),
+            ).fetchall()
+        return self.conn.execute(
+            "SELECT * FROM quality_history WHERE repo_id=? AND kind=? ORDER BY ts",
+            (repo_id, kind),
+        ).fetchall()
+
+    # ---- arch_baselines ----
+    def upsert_arch_baseline(self, row: dict[str, Any]) -> int:
+        cols = ("repo_id", "taken_at", "edges_json", "layers_json", "notes")
+        placeholders = ",".join(f":{c}" for c in cols)
+        cur = self.conn.execute(
+            f"INSERT INTO arch_baselines({','.join(cols)}) VALUES({placeholders})",
+            {c: row.get(c) for c in cols},
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def latest_arch_baseline(self, repo_id: int) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM arch_baselines WHERE repo_id=? "
+            "ORDER BY taken_at DESC LIMIT 1",
+            (repo_id,),
+        ).fetchone()
+
+    # ---- audit_log ----
+    def insert_audit_log(self, row: dict[str, Any]) -> int:
+        cols = ("ts", "actor", "action", "target", "result", "detail")
+        placeholders = ",".join(f":{c}" for c in cols)
+        cur = self.conn.execute(
+            f"INSERT INTO audit_log({','.join(cols)}) VALUES({placeholders})",
+            {c: row.get(c) for c in cols},
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def audit_log_recent(self, limit: int = 100) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM audit_log ORDER BY ts DESC LIMIT ?", (limit,)
+        ).fetchall()

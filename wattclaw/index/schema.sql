@@ -160,3 +160,44 @@ CREATE TABLE IF NOT EXISTS evidence_packets (
   energy_version TEXT,
   generated_at TEXT NOT NULL
 );
+
+-- ---- Post-merge quality history (durable across sessions) ----
+CREATE TABLE IF NOT EXISTS quality_history (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  ts TEXT NOT NULL,
+  kind TEXT NOT NULL,                       -- 'merge'|'revert'|'defect'|'coverage'
+  commit_sha TEXT,
+  reverts_sha TEXT,                          -- when kind='revert', the SHA being reverted
+  pr_number INTEGER,
+  ai_assisted INTEGER DEFAULT 0,             -- 1 if a wattclaw event_id is associated
+  event_id TEXT,                             -- link to events.event_id
+  coverage_pct REAL,
+  defect_severity TEXT,                      -- 'low'|'medium'|'high' for kind='defect'
+  notes TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_qh_repo ON quality_history(repo_id, ts);
+CREATE INDEX IF NOT EXISTS idx_qh_kind ON quality_history(repo_id, kind);
+CREATE INDEX IF NOT EXISTS idx_qh_sha  ON quality_history(commit_sha);
+
+-- ---- Architecture baseline + audit log ----
+CREATE TABLE IF NOT EXISTS arch_baselines (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER REFERENCES repo(id) ON DELETE CASCADE,
+  taken_at TEXT NOT NULL,
+  edges_json TEXT NOT NULL,                  -- canonical JSON of edges
+  layers_json TEXT,                          -- {layer_name: [path_glob, ...]}
+  notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  actor TEXT,                                -- subject claim from JWT
+  action TEXT NOT NULL,                      -- 'login'|'audit.run'|'policy.update'|...
+  target TEXT,                               -- e.g. repo path, event_id
+  result TEXT,                               -- 'ok'|'denied'|'error'
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor);

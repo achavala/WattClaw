@@ -490,6 +490,225 @@ def import_billing(
         console.print(bm)
 
 
+@app.command("track-merge")
+def track_merge_cmd(
+    commit_sha: str = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    pr: int = typer.Option(0, "--pr"),
+    event_id: str = typer.Option("", "--event-id"),
+) -> None:
+    """Record a merged commit (tag --event-id <id> for AI-assisted)."""
+    from .finops.quality_history import record_merge
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        record_merge(store, repo_id, commit_sha,
+                      pr_number=(pr or None), event_id=(event_id or None))
+    console.print(f"[green]Recorded merge[/green] {commit_sha[:12]}"
+                  f"{' (AI-assisted)' if event_id else ''}")
+
+
+@app.command("track-revert")
+def track_revert_cmd(
+    commit_sha: str = typer.Argument(...),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Record a revert commit (auto-resolves the original SHA from `git log`)."""
+    from .finops.quality_history import record_revert
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        record_revert(store, repo_id, root, commit_sha)
+    console.print(f"[yellow]Recorded revert[/yellow] {commit_sha[:12]}")
+
+
+@app.command("track-defect")
+def track_defect_cmd(
+    severity: str = typer.Argument("medium"),
+    commit_sha: str = typer.Option("", "--commit"),
+    notes: str = typer.Option("", "--notes"),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Record a post-merge defect (low|medium|high)."""
+    from .finops.quality_history import record_defect
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        record_defect(store, repo_id, severity=severity,
+                       commit_sha=(commit_sha or None), notes=notes)
+    console.print(f"[red]Recorded defect[/red] severity={severity}")
+
+
+@app.command("track-coverage")
+def track_coverage_cmd(
+    pct: float = typer.Argument(...),
+    commit_sha: str = typer.Option("", "--commit"),
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Record a coverage measurement at this point in time."""
+    from .finops.quality_history import record_coverage
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id() or store.upsert_repo({"repo": root.name})
+        record_coverage(store, repo_id, pct, commit_sha=(commit_sha or None))
+    console.print(f"[cyan]Recorded coverage[/cyan] {pct:.1f}%")
+
+
+@app.command("track-install-hook")
+def track_install_hook_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Install `.git/hooks/post-commit` to auto-record reverts."""
+    from .finops.quality_history import install_git_hook
+    root = _resolve_repo(repo_path)
+    try:
+        target = install_git_hook(root)
+    except FileNotFoundError as e:
+        console.print(f"[red]{e}[/red]"); raise typer.Exit(1)
+    console.print(f"[green]Installed[/green] {target}")
+
+
+@app.command("quality-trend")
+def quality_trend_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show post-merge trend (revert rate, defect escape rate, coverage delta)."""
+    from .finops.quality_history import trend
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        t = trend(store, repo_id)
+    if json_output:
+        console.print_json(json.dumps({
+            "merges": t.merges, "ai_merges": t.ai_merges,
+            "reverts": t.reverts, "ai_reverts": t.ai_reverts,
+            "revert_rate": t.revert_rate, "ai_revert_rate": t.ai_revert_rate,
+            "defects": t.defects, "defect_escape_rate": t.defect_escape_rate,
+            "coverage_delta_pp": t.coverage_delta_pp,
+        }))
+        return
+    table = Table(title="Quality trend (post-merge)")
+    table.add_column("Metric"); table.add_column("Value", justify="right")
+    table.add_row("Merges", f"{t.merges} ({t.ai_merges} AI-assisted)")
+    table.add_row("Reverts", f"{t.reverts} ({t.ai_reverts} of AI-assisted)")
+    table.add_row("Revert rate (overall)", f"{t.revert_rate*100:.2f}%")
+    table.add_row("Revert rate (AI-assisted only)", f"{t.ai_revert_rate*100:.2f}%")
+    table.add_row("Defect escape rate", f"{t.defect_escape_rate*100:.2f}%")
+    table.add_row("Defects (low/medium/high)",
+                  f"{t.defects['low']}/{t.defects['medium']}/{t.defects['high']}")
+    if t.coverage_delta_pp is not None:
+        sign = "+" if t.coverage_delta_pp >= 0 else ""
+        table.add_row("Coverage delta", f"{sign}{t.coverage_delta_pp:.2f} pp "
+                      f"({t.coverage_first:.1f}% → {t.coverage_latest:.1f}%)")
+    console.print(table)
+
+
+@app.command("arch-baseline")
+def arch_baseline_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+) -> None:
+    """Snapshot current dep_graph as the architecture baseline."""
+    from .scanner.arch_drift import save_baseline
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        edges = [dict(r) for r in store.all_dependencies(repo_id)]
+        layers_path = root / ".wattclaw" / "layers.toml"
+        bid = save_baseline(store, repo_id, edges,
+                              layers_path if layers_path.exists() else None)
+    console.print(f"[green]Saved baseline[/green] (id={bid}, {len(edges)} edges)")
+
+
+@app.command("arch-drift")
+def arch_drift_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Compute drift score from baseline + flag layer-violation edges."""
+    from .scanner.arch_drift import LayerConfig, compute_drift
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+        edges = [dict(r) for r in store.all_dependencies(repo_id)]
+        layers = LayerConfig.from_file(root / ".wattclaw" / "layers.toml")
+        d = compute_drift(store, repo_id, edges, layers)
+    if json_output:
+        console.print_json(json.dumps(d.to_dict())); return
+    if d.baseline_taken_at is None:
+        console.print("[yellow]No baseline saved yet.[/yellow] Run `wattclaw arch-baseline` first.")
+        raise typer.Exit(1)
+    table = Table(title="Architecture drift")
+    table.add_column("Metric"); table.add_column("Value", justify="right")
+    table.add_row("Baseline taken", d.baseline_taken_at)
+    table.add_row("Baseline edges", str(d.baseline_edge_count))
+    table.add_row("Current edges", str(d.current_edge_count))
+    table.add_row("Edges added", str(len(d.added_edges)))
+    table.add_row("Edges removed", str(len(d.removed_edges)))
+    table.add_row("Layer violations", str(len(d.layer_violations)))
+    table.add_row("Drift score (0..1)", f"{d.drift_score:.4f}")
+    console.print(table)
+    if d.layer_violations:
+        v = Table(title="Layer violations")
+        v.add_column("src"); v.add_column("→"); v.add_column("dst"); v.add_column("forbidden")
+        for entry in d.layer_violations[:30]:
+            v.add_row(entry["src"], "→", entry["dst"],
+                      f"{entry['src_layer']} → {entry['dst_layer']}")
+        console.print(v)
+
+
+@app.command("metrics-server")
+def metrics_server_cmd(
+    repo_path: str = typer.Option(".", "--repo", "-r"),
+    label: str = typer.Option("default", "--label"),
+    port: int = typer.Option(9090, "--port"),
+) -> None:
+    """Serve Prometheus metrics on /metrics (blocks until Ctrl-C)."""
+    from .observability import serve_metrics
+    root = _resolve_repo(repo_path)
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        if repo_id is None:
+            console.print("[red]No index found.[/red]"); raise typer.Exit(1)
+    console.print(f"[green]Prometheus metrics on[/green] http://0.0.0.0:{port}/metrics")
+    with IndexStore(root) as store:
+        repo_id = store.get_repo_id()
+        serve_metrics(store, repo_id, label, port=port)
+
+
+@app.command("serve")
+def serve_cmd(
+    repos: list[str] = typer.Option([], "--repo", "-r",
+        help="`label=path` per --repo (repeatable)"),
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8080, "--port"),
+) -> None:
+    """Start the WattClaw enterprise control plane (FastAPI + JWT + audit log)."""
+    if not repos:
+        console.print("[red]Pass at least one --repo label=path[/red]"); raise typer.Exit(2)
+    repo_map: dict[str, str] = {}
+    for entry in repos:
+        if "=" not in entry:
+            console.print(f"[red]Bad --repo {entry!r}; expected label=path[/red]"); raise typer.Exit(2)
+        label, path = entry.split("=", 1)
+        repo_map[label.strip()] = path.strip()
+    try:
+        from .control_plane import create_app
+    except RuntimeError as e:
+        console.print(f"[red]{e}[/red]"); raise typer.Exit(2)
+    import uvicorn
+    app_inst = create_app(repo_map)
+    console.print(f"[green]WattClaw control plane[/green] on http://{host}:{port}  "
+                  f"(repos: {list(repo_map.keys())})")
+    uvicorn.run(app_inst, host=host, port=port, log_level="warning")
+
+
 @app.command("audit")
 def audit_cmd(
     repo_path: str = typer.Option(".", "--repo", "-r"),
